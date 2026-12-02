@@ -24,3 +24,17 @@ https://www.youtube.com/@fixavreceiver
 
 The WhatsApp contact button uses the public whatsapp_number setting returned by the existing store API.
 Do not add the private ADMIN_TOKEN to any frontend file.
+
+
+R2 PRODUCT IMAGE UPLOAD
+-----------------------
+This branded version also includes the product image picker and upload-to-R2 control.
+1. Deploy the updated storefront files (index.html, app.js, styles.css) to Cloudflare Pages.
+2. Deploy the updated Store API Worker source supplied separately.
+3. Add Worker R2 binding PRODUCT_IMAGES -> fix-avreceiver-images.
+4. Optional Worker variable PRODUCT_IMAGES_PUBLIC_URL = https://images.fixavreceiver.in
+   (the Worker defaults to this public domain if omitted).
+5. Keep ADMIN_TOKEN as a Worker secret; never place it in storefront files.
+6. In Admin > Products, select an image, click Upload image to R2, then Save product.
+
+Images: JPEG, PNG, WebP, GIF, AVIF; maximum 5 MB.

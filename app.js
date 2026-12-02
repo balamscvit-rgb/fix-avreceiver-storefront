@@ -28,7 +28,8 @@ function productById(id) { return products.find(p => String(p.id) === String(id)
 function imageMarkup(url) { return url ? `<img src="${esc(url)}" alt="Product image" loading="lazy" onerror="this.parentElement.innerHTML='&lt;div class=&quot;image-placeholder&quot;&gt;▦&lt;/div&gt;'">` : `<div class="image-placeholder">▦</div>`; }
 
 async function api(path, options={}) {
-  const headers = { "Content-Type":"application/json", ...(options.headers || {}) };
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const headers = { ...(isFormData ? {} : { "Content-Type":"application/json" }), ...(options.headers || {}) };
   if (options.admin) {
     if (!adminToken) throw new Error("Please sign in as store admin.");
     headers.Authorization = `Bearer ${adminToken}`;
@@ -71,6 +72,8 @@ function bindCommon() {
   $("#new-product").onclick = () => showProductForm();
   $("#cancel-product").onclick = () => { $("#product-form").hidden = true; };
   $("#product-form").addEventListener("submit", saveProduct);
+  $("#product-image-file").addEventListener("change", previewSelectedProductImage);
+  $("#upload-product-image").onclick = uploadProductImage;
   $("#settings-form").addEventListener("submit", saveSettings);
   $$(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab, b));
   $("#refresh-orders").onclick = loadAdminOrders;
@@ -201,7 +204,58 @@ function showProductForm(p=null) {
   form.elements.category.value=p?.category_name||"";form.elements.price.value=p?(Number(p.price_paise)/100).toFixed(2):"";
   form.elements.stock.value=p?.stock_quantity??0;form.elements.description.value=p?.description||"";
   form.elements.image_url.value=p?.image_url||"";form.elements.featured.checked=!!p?.featured;form.elements.active.checked=p?.active??true;
+  $("#product-image-file").value="";
+  setProductImagePreview(p?.image_url||"");
+  $("#product-image-message").textContent="";
   $("#product-message").textContent="";
+}
+function setProductImagePreview(url) {
+  const preview=$("#product-image-preview");
+  preview.innerHTML="";
+  if(url) {
+    const img=document.createElement("img");
+    img.src=url; img.alt="Selected product image preview";
+    img.onerror=()=>{preview.textContent="Image preview unavailable.";};
+    preview.appendChild(img);
+  } else {
+    preview.textContent="No image selected";
+  }
+}
+function previewSelectedProductImage() {
+  const file=$("#product-image-file").files?.[0];
+  $("#product-image-message").textContent="";
+  if(!file) return;
+  if(file.size>5*1024*1024) {
+    $("#product-image-message").textContent="Image must be 5 MB or smaller.";
+    $("#product-image-file").value="";
+    return;
+  }
+  if(!["image/jpeg","image/png","image/webp","image/gif","image/avif"].includes(file.type)) {
+    $("#product-image-message").textContent="Choose a JPG, PNG, WebP, GIF or AVIF image.";
+    $("#product-image-file").value="";
+    return;
+  }
+  setProductImagePreview(URL.createObjectURL(file));
+}
+async function uploadProductImage() {
+  const file=$("#product-image-file").files?.[0];
+  if(!file) return $("#product-image-message").textContent="Choose an image file first.";
+  if(!adminToken) return $("#product-image-message").textContent="Please sign in as store admin.";
+  const button=$("#upload-product-image");
+  button.disabled=true; button.textContent="Uploading…";
+  $("#product-image-message").textContent="Uploading image to Cloudflare R2…";
+  try {
+    const formData=new FormData(); formData.append("file",file,file.name);
+    const result=await api("/api/admin/product-images",{method:"POST",admin:true,body:formData});
+    $("#product-form").elements.image_url.value=result.image_url;
+    setProductImagePreview(result.image_url);
+    $("#product-image-file").value="";
+    $("#product-image-message").textContent="Image uploaded. Save the product to keep this image URL.";
+  } catch(error) {
+    $("#product-image-message").textContent=error.message||"Image upload failed.";
+  } finally {
+    button.disabled=false; button.textContent="Upload image to R2";
+  }
 }
 async function saveProduct(e) {
   e.preventDefault();const form=e.currentTarget,f=new FormData(form),id=f.get("id");
